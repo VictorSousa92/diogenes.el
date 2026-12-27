@@ -87,11 +87,37 @@ Trimmed, too: a level typed with a space after it is the same level."
 
 
 ;;; TODO: Selection with multiple regexes
+(defvar crm-separator)
+
+(defconst diogenes--several-separator "[ \t]*;[ \t]*"
+  "What separates several authors or works in one prompt.
+A SEMICOLON AND NOT A COMMA, because the names of authors and the titles of
+works contain commas.")
+
+(defun diogenes--select-several (prompt collection)
+  "Read several entries of COLLECTION, an alist of (NAME NUMBER), at once.
+Return their numbers, in the order given.  Completion works on each entry;
+entries are separated by `diogenes--several-separator'."
+  (let* ((crm-separator diogenes--several-separator)
+	 (names (completing-read-multiple prompt collection nil t)))
+    (delq nil (mapcar (lambda (name) (cadr (assoc name collection))) names))))
+
 (defun diogenes--select-author-nums (options &optional author-regex)
   "Select a list of authors from a diogenes database using a prompt.
-Returns an array."
-  (vconcat (cl-loop collect (diogenes--select-author-num options author-regex)
-		    while (y-or-n-p "Add another author?"))))
+Returns an array.
+
+SEVERAL AT ONCE, with completion on each and a semicolon between them.  One
+author at a time with `Add another author?' after each took twelve answers
+for a corpus of six authors."
+  (vconcat (diogenes--select-several
+	    "Authors (separate with ;): "
+	    (diogenes--get-author-list options author-regex))))
+
+(defun diogenes--select-work-nums (options author)
+  "Select several works of AUTHOR in a Diogenes database at once.
+Returns a list of work numbers."
+  (diogenes--select-several "Works (separate with ;): "
+			    (diogenes--get-works-list options author)))
 
 ;;; TODO: Selection with transient
 (defun diogenes--select-authors-and-works (_options &optional _author-regex)

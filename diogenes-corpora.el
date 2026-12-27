@@ -153,8 +153,20 @@ If no type is given, check wheter there is any defined corpus."
 
 (define-derived-mode diogenes-corpus-edit-mode text-mode
   "Diogenes edit corpus"
-  "Mode for editing one freshly created Diogenes corpora."
+  "Mode for editing one freshly created Diogenes corpora.
+
+THE KEYS ARE IN THE HEADER LINE, since the buffer itself shows only the
+corpus: without them nothing said that works could be added at all."
   (make-local-variable 'diogenes--corpus-edit-callback)
+  (setq header-line-format
+	(substitute-command-keys
+	 (concat "\\<diogenes-corpus-edit-mode-map>"
+		 "\\[diogenes--add-author-to-corpus] authors   "
+		 "\\[diogenes--add-work-to-corpus] works of the author at point   "
+		 "\\[diogenes--corpus-remove-element] remove   "
+		 "\\[diogenes--corpus-rename] rename   "
+		 "\\[diogenes--corpus-submit] search   "
+		 "\\[diogenes--ask-and-quit] quit")))
   (setq buffer-read-only t))
 
 (defun diogenes--other-corpora-visited-p ()
@@ -297,19 +309,28 @@ BUFFER defaults to the current buffer."
 			   while match collect (prop-match-value match))))))
 		 (cl-remove-if (lambda (x) (member (cadr x) sel))
 			       authors)))
-	      (author (completing-read "Author: " collection nil t))
-	      (entry
-	       (propertize (format "- %s\n" author)
-			   'corpus-type corpus-type
-			   'corpus-id corpus-id
-			   'author-num (cadr (assoc author authors))))
+	      (chosen (diogenes--select-several "Authors (separate with ;): "
+						collection))
 	      (inhibit-read-only t))
     (goto-char insert-pos)
-    (insert entry)
+    ;; SEVERAL AT ONCE, each on its own line, in the order given.
+    (dolist (author-num chosen)
+      (insert (propertize (format "- %s\n"
+				  (car (diogenes--assoc-cadr author-num authors)))
+			  'corpus-type corpus-type
+			  'corpus-id corpus-id
+			  'author-num author-num)))
     (backward-char)))
 
 (defun diogenes--add-work-to-corpus (pos)
+  "Add works of the author at POS to the corpus, several at once.
+
+ON AN AUTHOR'S LINE, or one of its works: anywhere else there is no author
+to take works from, and this says so rather than doing nothing."
   (interactive "d")
+  (unless (get-text-property pos 'author-num)
+    (user-error "Put point on an author's line, then press %s"
+		(substitute-command-keys "\\[diogenes--add-work-to-corpus]")))
   (when-let* ((properties (cl-copy-list (text-properties-at pos)))
 	      (corpus-type (plist-get properties 'corpus-type))
 	      (author-region (diogenes--get-text-prop-boundaries
@@ -335,14 +356,18 @@ BUFFER defaults to the current buffer."
 			   while match collect (prop-match-value match))))))
 		 (cl-remove-if (lambda (x) (member (cadr x) sel))
 			       works)))
-	      (work (completing-read "Work: " collection nil t))
-	      (entry
-	       (apply #'propertize (format "  - %s\n" work)
-		      (plist-put properties
-				 'work-num (cadr (assoc work works)))))
+	      (chosen (diogenes--select-several "Works (separate with ;): "
+						collection))
 	      (inhibit-read-only t))
     (goto-char insert-pos)
-    (insert entry)
+    ;; SEVERAL AT ONCE, each on its own line under the author, in the order
+    ;; given.
+    (dolist (work-num chosen)
+      (insert (apply #'propertize
+		     (format "  - %s\n"
+			     (car (diogenes--assoc-cadr work-num works)))
+		     (plist-put (cl-copy-list properties)
+				'work-num work-num))))
     (backward-char)))
 
 (defun diogenes--corpus-remove-element (pos &optional limit)
@@ -588,7 +613,11 @@ function that will be called when the user submits the corpus."
   (diogenes-corpus-edit-mode)
   (setq diogenes--corpus-edit-callback callback)
   (let ((inhibit-read-only t))
-    (insert (diogenes--print-user-corpus corpus (gensym)))))
+    (insert (diogenes--print-user-corpus corpus (gensym))))
+  ;; ON THE FIRST AUTHOR, so that its works can be added at once.
+  (goto-char (point-min))
+  (let ((first (text-property-search-forward 'author-num)))
+    (when first (goto-char (prop-match-beginning first)))))
 
 (defun diogenes--edit-user-corpus-or-execute (corpus &optional
 						     callback

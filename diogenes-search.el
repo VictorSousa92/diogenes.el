@@ -508,17 +508,39 @@ which is not an error here, the caller having a message of its own."
 		 (format "%d patterns" (length patterns))
 	       (or (car patterns) "a pattern"))))))
 
+(defun diogenes--search-whole-p (type)
+  "Ask whether to search the whole corpus of TYPE.
+THE SAME QUESTION FOR EVERY SEARCH.  Each used to word it for itself:
+`Search the whole TLG?', `Search the whole tlg?', `Search the whole tlg
+corpus?'."
+  (y-or-n-p (format "Search the whole %s? " (upcase type))))
+
 (defun diogenes--search-select-authors (type &optional simple callback)
-  "Select a custom sub-corpus of TYPE.
-When SIMPLE is supplied, construct a simple corpus manually. If
-FUNCTION is supplied, allow the user to edit the corpus manually.
-We he submits the corpus, call CALLBACK"
-  (let ((corpus (unless (y-or-n-p (format "Search the whole %s? " type))
-		  (if simple
-		      (diogenes--define-simple-corpus type)
-		    (diogenes--new-user-corpus type)))))
-    (cond (callback (diogenes--edit-user-corpus-or-execute corpus callback))
-	  (corpus   (list :author-nums (plist-get corpus :authors))))))
+  "Select a sub-corpus of TYPE, or the whole of it.
+
+WITH CALLBACK, BY THE ROUTE EVERY SEARCH TAKES: the whole corpus is a
+question, asked once, and if it is not wanted the corpus transient
+\(`diogenes--tr--create-user-corpus') chooses authors by hand, by a regexp,
+from a saved corpus or, in the TLG, by criteria, and offers the authors
+and works to edit before the search.  CALLBACK is called with the corpus,
+or with nil for the whole of it.  This used to ask the question and then
+fail on the empty corpus a `yes' gave it.
+
+WITHOUT CALLBACK, the old prompts, returning the author plist at once;
+SIMPLE chooses authors by hand without asking how."
+  (cond ((diogenes--search-whole-p type)
+	 (when callback (funcall callback nil)))
+	(callback
+	 (with-suppressed-warnings
+	     ((interactive-only diogenes--tr--create-user-corpus))
+	   (diogenes--tr--create-user-corpus
+	    (list :type type :callback callback))))
+	(t
+	 (let ((corpus (if simple
+			   (diogenes--define-simple-corpus type)
+			 (diogenes--new-user-corpus type))))
+	   (when corpus
+	     (list :author-nums (plist-get corpus :authors)))))))
 
 (defun diogenes--search-database (type &optional
 				       options-or-pattern author-plist prefix)
@@ -559,10 +581,15 @@ This function is the generic dispacher for all corpora."
 	 (error "%s must be either a string (pattern) or a plist!"
 		options-or-pattern)))
   (setf options-or-pattern (plist-put options-or-pattern :type type))
-  (diogenes--do-search options-or-pattern
-		       (or author-plist
-			   (diogenes--search-select-authors type
-							    (eql prefix 1)))))
+  (if author-plist
+      (diogenes--do-search options-or-pattern author-plist)
+    ;; THE ROUTE EVERY SEARCH TAKES, so that works can be chosen here too.
+    (diogenes--search-select-authors
+     type nil
+     (lambda (corpus)
+       (diogenes--do-search options-or-pattern
+			    (when corpus
+			      (list :author-nums (plist-get corpus :authors))))))))
 
 
 ;;--------------------------------------------------------------------
@@ -671,7 +698,7 @@ reader did not know: the count of forms is the reason it is slow, and seeing
 			 (plist-get corpus :authors)))))))
 	 (cond (authors
 		(funcall callback (list :authors authors)))
-	       ((y-or-n-p "Search the whole TLG? ")
+	       ((diogenes--search-whole-p "tlg")
 		(funcall callback nil))
 	       ;; A TRANSIENT SUFFIX, CALLED FROM LISP.  It is interactive-only
 	       ;; and this hands it a scope plist; reaching some inner
@@ -747,7 +774,7 @@ reader did not know: the count of forms is the reason it is slow, and seeing
 			      (plist-get corpus :authors)))))))))
 	 (cond (authors
 		(funcall callback (list :authors authors)))
-	       ((y-or-n-p (format "Search the whole %s? " type))
+	       ((diogenes--search-whole-p type)
 		(funcall callback nil))
 	       (t (with-suppressed-warnings
 		      ((interactive-only diogenes--tr--create-user-corpus))
@@ -822,16 +849,22 @@ reader did not know: the count of forms is the reason it is slow, and seeing
   :unsavable t)
 
 (defun diogenes--simple-search (type &optional pattern author-plist)
-  "Start a simple search in corpus of TYPE."
-  (diogenes--do-search
-   (list :type type
-	 :pattern (or pattern
-		      (diogenes--process-pattern
-		       (read-from-minibuffer "Enter search term: "))))
-   (or author-plist
-       (unless (y-or-n-p (format "Search the whole %s corpus? " type))
-	 (list :author-nums
-	       (diogenes--select-author-nums (list :type type)))))))
+  "Start a simple search in corpus of TYPE.
+The corpus is chosen by the route every search takes
+\(`diogenes--search-select-authors'), so that works can be chosen too."
+  (let ((options (list :type type
+		       :pattern (or pattern
+				    (diogenes--process-pattern
+				     (read-from-minibuffer "Enter search term: "))))))
+    (if author-plist
+	(diogenes--do-search options author-plist)
+      (diogenes--search-select-authors
+       type nil
+       (lambda (corpus)
+	 (diogenes--do-search options
+			      (when corpus
+				(list :author-nums
+				      (plist-get corpus :authors)))))))))
 
 (defun diogenes--read-search-term (prompt &optional _initial-input _history)
   "Read search term for use in transient interface"
@@ -976,7 +1009,7 @@ the the corpus (TYPE) that is to be searched"
 	       (message "You have to specify at least one pattern!")
 	       (transient-set)
 	       (transient-setup 'diogenes--advanced-search nil nil :scope (transient-scope)))
-	      ((y-or-n-p (format "Search the whole %s? " type))
+	      ((diogenes--search-whole-p type)
 	       (funcall callback nil))
 	      (t (with-suppressed-warnings
 		     ((interactive-only diogenes--tr--create-user-corpus))
