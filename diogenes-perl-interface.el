@@ -386,7 +386,16 @@ the arguments for the select_authors method."
    "  my ($ref) = $q->read_index( $uc =~ s/[^ A-Z]//gr );"
    "  warn qq{$uc is not in the word-list!\\n} unless exists $ref->{$uc};"
    "}"
-   "$q->do_search( map [$_], @words );"))
+   ;; THE FORMS AS ONE SET.  Each form passed as a set of its own made
+   ;; Diogenes build a pattern for each and search every block with each in
+   ;; turn: the 365 forms of le/gw searched Lysias 365 times, printed a
+   ;; passage once for every form in it, and form after form, not in the
+   ;; text's order.  One set is one pattern with an alternative for each
+   ;; form.  Measured on Lysias: the same 242 hits, every word marked on the
+   ;; same line, in half the time (3.1 s against 6.4), each passage once.
+   ;; A passage needs only one form, `min_matches' being one, so the search
+   ;; finds what it found before.
+   "$q->do_search( [ @words ] );"))
 
 
 (defun diogenes--list-authors-script (option-plist &optional author-regex)
