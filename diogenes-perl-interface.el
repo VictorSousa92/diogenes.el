@@ -325,14 +325,66 @@ the arguments for the select_authors method."
    (when authors-plist
      (format "$q->select_authors(%s);"
 	     (diogenes--list->perl authors-plist)))
-   "my %seen;"
+   ;; THE FORMS LOOKED UP IN ONE PASS OVER THE WORD LIST, for each first two
+   ;; letters they begin with.  Diogenes' own lookup matches a pattern that
+   ;; allows any letters before the word at every place in every block of
+   ;; words beginning as it does, once for each form: the 365 forms of le/gw
+   ;; took twenty-one seconds before the first passage.  The search needs
+   ;; only each form's count, block and place in the word list, which
+   ;; `parse_wcnts' reads; `cq_lookup' reads each block once, entry by
+   ;; entry, and records them for the forms wanted, as `parse_word_list'
+   ;; does.
+   ;;
+   ;; AND NEVER FEWER FORMS THAN BEFORE.  A form that does not begin with a
+   ;; letter -- 'le/gon, prodelided -- is not filed where its letters say, and
+   ;; is looked up Diogenes' own way; so is every form the pass did not find.
+   ;; The first lookup is Diogenes' own, which names the index files as the
+   ;; disc has them.
+   "sub cq_lookup {"
+   "  my ($q, $key, $wanted) = @_;"
+   "  my ($start, $end) = $q->parse_wlinx($key);"
+   "  my ($file) = grep { -e $q->{cdrom_dir} . $_ } ('tlgwlist.inx', 'TLGWLIST.INX');"
+   "  return unless defined $file;"
+   "  open my $wl, '<', $q->{cdrom_dir} . $file or return;"
+   "  binmode $wl;"
+   "  seek $wl, $start * 8192, 0;"
+   "  for my $block ($start .. $end) {"
+   "    my $buf;"
+   "    last unless read $wl, $buf, 8192;"
+   "    my $num = 0;"
+   "    while ($buf =~ m#([\\x80-\\xff]+)([\\x20-\\x60\\x7c]*)#g) {"
+   "      $num++;"
+   "      my ($data, $word) = ($1, $2);"
+   "      next unless $wanted->{$word} and not $q->{word_list}{$word};"
+   "      my $hits = 0;"
+   "      $hits = ($hits << 7) + (ord($_) - 128) for split //, $data;"
+   "      push @{ $q->{word_list}{$word} }, ($hits, $block, $num);"
+   "    }"
+   "  }"
+   "  close $wl;"
+   "}"
+   "my (%groups, @own);"
    "for my $uc ( @words ) {"
    "  $uc =~ tr/a-z/A-Z/;"
-   "  next if $seen{$uc};"
-   "  $q->{input_raw} = 1;"
-   "  my ($ref, @wlist) = $q->read_index( $uc =~ s/[^ A-Z]//gr );"
+   "  my $bare = $uc =~ s/[^ A-Z]//gr;"
+   "  my $key = substr($bare =~ tr/A-Z'//cdr, 0, 2);"
+   "  if ($uc !~ /^[A-Z]/ or length $key < 2) { push @own, $uc }"
+   "  else { $groups{$key}{$uc} = 1 }"
+   "}"
+   "$q->{input_raw} = 1;"
+   "my $primed = 0;"
+   "for my $key (sort keys %groups) {"
+   "  unless ($primed++) {"
+   "    my ($first) = sort keys %{ $groups{$key} };"
+   "    $q->read_index( $first =~ s/[^ A-Z]//gr );"
+   "  }"
+   "  cq_lookup($q, $key, $groups{$key});"
+   "  push @own, grep { not $q->{word_list}{$_} } sort keys %{ $groups{$key} };"
+   "}"
+   "for my $uc (@own) {"
+   "  next if $q->{word_list}{$uc};"
+   "  my ($ref) = $q->read_index( $uc =~ s/[^ A-Z]//gr );"
    "  warn qq{$uc is not in the word-list!\\n} unless exists $ref->{$uc};"
-   "  $seen{$_}++ for @wlist;"
    "}"
    "$q->do_search( map [$_], @words );"))
 
