@@ -325,34 +325,14 @@ the arguments for the select_authors method."
    (when authors-plist
      (format "$q->select_authors(%s);"
 	     (diogenes--list->perl authors-plist)))
-   ;; THE LOOKUPS GROUPED BY THEIR FIRST TWO LETTERS.  The word list is
-   ;; indexed by a word's first two letters, so a lookup reads and scans every
-   ;; block of words that begin as it does; one lookup per form read the same
-   ;; blocks again for every form sharing a beginning, and the 365 forms of
-   ;; le/gw took twenty-one seconds before the first passage.  One lookup for
-   ;; each beginning, the forms as one alternation, finds the same words --
-   ;; `parse_word_list' rewrites letters and passes `(?:...|...)' through, and
-   ;; `parse_wlinx' takes its two letters from the letters alone.  Forms of
-   ;; fewer than two letters are looked up alone, as before.
-   "my (%groups, @short);"
+   "my %seen;"
    "for my $uc ( @words ) {"
    "  $uc =~ tr/a-z/A-Z/;"
-   "  my $bare = $uc =~ s/[^ A-Z]//gr;"
-   "  my $key = substr($bare =~ tr/A-Z'//cdr, 0, 2);"
-   "  if (length $key < 2) { push @short, [$uc, $bare] }"
-   "  else { push @{ $groups{$key} }, [$uc, $bare] }"
-   "}"
-   "$q->{input_raw} = 1;"
-   "for my $key (sort keys %groups) {"
-   "  my %bare = map { $_->[1] => 1 } @{ $groups{$key} };"
-   "  my ($ref) = $q->read_index( '(?:' . join('|', sort keys %bare) . ')' );"
-   "  for my $w (@{ $groups{$key} }) {"
-   "    warn qq{$w->[0] is not in the word-list!\\n} unless exists $ref->{$w->[0]};"
-   "  }"
-   "}"
-   "for my $w (@short) {"
-   "  my ($ref) = $q->read_index( $w->[1] );"
-   "  warn qq{$w->[0] is not in the word-list!\\n} unless exists $ref->{$w->[0]};"
+   "  next if $seen{$uc};"
+   "  $q->{input_raw} = 1;"
+   "  my ($ref, @wlist) = $q->read_index( $uc =~ s/[^ A-Z]//gr );"
+   "  warn qq{$uc is not in the word-list!\\n} unless exists $ref->{$uc};"
+   "  $seen{$_}++ for @wlist;"
    "}"
    "$q->do_search( map [$_], @words );"))
 
