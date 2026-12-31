@@ -335,9 +335,12 @@ the arguments for the select_authors method."
    ;; entry, and records them for the forms wanted, as `parse_word_list'
    ;; does.
    ;;
-   ;; AND NEVER FEWER FORMS THAN BEFORE.  A form that does not begin with a
-   ;; letter -- 'le/gon, prodelided -- is not filed where its letters say, and
-   ;; is looked up Diogenes' own way; so is every form the pass did not find.
+   ;; AND NEVER FEWER FORMS THAN BEFORE: every form the pass did not find is
+   ;; looked up Diogenes' own way.  THE APOSTROPHE IS KEPT IN THE KEY, which
+   ;; Diogenes' two-letter index counts as a letter: 'le/gon is filed under
+   ;; 'L, and looked up there in the pass; taken by its bare letters, under
+   ;; LE, it was missed, and the five prodelided forms of le/gw went the slow
+   ;; way, as long as the other 360 together.
    ;; The first lookup is Diogenes' own, which names the index files as the
    ;; disc has them.
    "sub cq_lookup {"
@@ -366,9 +369,8 @@ the arguments for the select_authors method."
    "my (%groups, @own);"
    "for my $uc ( @words ) {"
    "  $uc =~ tr/a-z/A-Z/;"
-   "  my $bare = $uc =~ s/[^ A-Z]//gr;"
-   "  my $key = substr($bare =~ tr/A-Z'//cdr, 0, 2);"
-   "  if ($uc !~ /^[A-Z]/ or length $key < 2) { push @own, $uc }"
+   "  my $key = substr($uc =~ tr/A-Z'//cdr, 0, 2);"
+   "  if (length $key < 2) { push @own, $uc }"
    "  else { $groups{$key}{$uc} = 1 }"
    "}"
    "$q->{input_raw} = 1;"
